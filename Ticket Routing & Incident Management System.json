@@ -1,0 +1,459 @@
+{
+  "name": "email",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// ✅ Extract headers safely\nlet headers = $json.payload?.headers || $json.headers || {};\n\n// ✅ Helper function\nfunction getHeader(name) {\n  if (Array.isArray(headers)) {\n    const found = headers.find(\n      (h) => h.name.toLowerCase() === name.toLowerCase()\n    );\n    return found ? found.value : \"\";\n  }\n\n  if (typeof headers === \"object\") {\n    return headers[name.toLowerCase()] || \"\";\n  }\n\n  return \"\";\n}\n\n// ✅ Extract Subject + From\nconst subject = getHeader(\"Subject\") || $json.subject || \"No Subject\";\nconst fromEmail = getHeader(\"From\") || $json.from || \"Unknown Sender\";\n\n// ✅ Extract Message Body\nconst messageText =\n  $json.text ||\n  $json.snippet ||\n  $json.body ||\n  \"No Message Found\";\n\n// ✅ Combine for classification\nconst fullText = (subject + \" \" + messageText).toLowerCase();\n\n// ✅ Default values\nlet category = \"Unassigned\";\nlet priority = \"Low\";\n\n// ------------------------------\n// ✅ CATEGORY RULES (Correct Order)\n// ------------------------------\n\n// 1️⃣ Billing first\nif (\n  fullText.includes(\"payment\") ||\n  fullText.includes(\"invoice\") ||\n  fullText.includes(\"refund\") ||\n  fullText.includes(\"billing\")\n) {\n  category = \"Billing\";\n}\n\n// 2️⃣ Sales second\nelse if (\n  fullText.includes(\"sales\") ||\n  fullText.includes(\"pricing\") ||\n  fullText.includes(\"price\") ||\n  fullText.includes(\"buy\") ||\n  fullText.includes(\"purchase\") ||\n  fullText.includes(\"demo\")\n) {\n  category = \"Sales\";\n}\n\n// 3️⃣ Technical last (Removed \"issue\")\nelse if (\n  fullText.includes(\"error\") ||\n  fullText.includes(\"bug\") ||\n  fullText.includes(\"login\") ||\n  fullText.includes(\"crash\") ||\n  fullText.includes(\"not working\") ||\n  fullText.includes(\"failed\")\n) {\n  category = \"Technical\";\n}\n\n// ------------------------------\n// ✅ PRIORITY RULES\n// ------------------------------\n\nif (\n  fullText.includes(\"urgent\") ||\n  fullText.includes(\"immediately\") ||\n  fullText.includes(\"asap\") ||\n  fullText.includes(\"critical\")\n) {\n  priority = \"High\";\n} else if (\n  fullText.includes(\"soon\") ||\n  fullText.includes(\"important\")\n) {\n  priority = \"Medium\";\n}\n\n// ------------------------------\n// ✅ FINAL OUTPUT\n// ------------------------------\n\nreturn [\n  {\n    json: {\n      category,\n      priority,\n      subject,\n      fromEmail,\n      message: messageText,\n      status: \"Open\",\n      timestamp: new Date().toLocaleString(),\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        -48
+      ],
+      "id": "3b27e48b-f242-436b-8715-3f6d62abbec4",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "Billing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e17a2337-cdcb-4fdc-ba20-cfe53075ba34"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "715d7d08-32ef-48bd-8d10-db9bcfda070f",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "Sales",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "d180c77f-ea77-448e-bdf4-ba32e6f49972",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "Technical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        16,
+        32
+      ],
+      "id": "21417f2c-4aca-4207-a00a-54290286b25b",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "filters": {
+          "q": "to:helpdesk.mycompany@gmail.com"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -656,
+        -176
+      ],
+      "id": "837b3aff-77a0-47bf-9219-ec5325bcc414",
+      "name": "Get many messages",
+      "webhookId": "62084fa4-65e3-4e20-807d-9c75b503be28",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uw95nZfQhJxg1fLO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -976,
+        -16
+      ],
+      "id": "7d83ec76-e3d6-4628-9fc4-39b43152ea59",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "sendTo": "helpdesk.billingteam1@gmail.com",
+        "subject": "=Billing Ticket: {{$json.subject}}",
+        "emailType": "text",
+        "message": "=Hello Team,\n\nA new customer support ticket has been generated and assigned to your department.\n\nTicket Details\nCustomer Email : {{$json.fromEmail}}\n\nSubject        : {{$json.subject}}\n\nDepartment     : {{$json.category}}\n\nPriority       : {{$json.priority}}\n\nStatus         : {{$json.status}}\n\nReceived At    : {{$json.timestamp}}\n\nCustomer Message\n\n{{$json.message}}\n\n\n\n\nPlease review the request and respond to the customer as soon as possible.\n\nRegards,  \nHelpdesk Support Automation",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        416,
+        -128
+      ],
+      "id": "931087de-8dd1-4a15-a5ac-bf96cac36c9e",
+      "name": "Billing Team",
+      "webhookId": "d9db3f97-2650-49ff-9683-0e9223392f3f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uw95nZfQhJxg1fLO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "helpdesk.salesteam1@gmail.com",
+        "subject": "=Sales Ticket: {{$json[\"subject\"]}}",
+        "emailType": "text",
+        "message": "=Hello Team,\n\nA new customer support ticket has been generated and assigned to your department.\n\nTicket Details\nCustomer Email : {{$json.fromEmail}}\n\nSubject        : {{$json.subject}}\n\nDepartment     : {{$json.category}}\n\nPriority       : {{$json.priority}}\n\nStatus         : {{$json.status}}\n\nReceived At    : {{$json.timestamp}}\n\nCustomer Message\n\n{{$json.message}}\n\n\n\n\nPlease review the request and respond to the customer as soon as possible.\n\nRegards,  \nHelpdesk Support Automation",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        416,
+        80
+      ],
+      "id": "c0605957-d897-4425-920a-c9890dc00321",
+      "name": "Sales Team",
+      "webhookId": "d4ebd2f7-0dc4-482b-a095-98549b4027f7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uw95nZfQhJxg1fLO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "helpdesk.technicalteam1@gmail.com",
+        "subject": "=🚨 Ticket Assigned: {{$json.category}} | {{$json.subject}}",
+        "emailType": "text",
+        "message": "=Hello Team,\n\nA new customer support ticket has been generated and assigned to your department.\n\nTicket Details\nCustomer Email : {{$json.fromEmail}}\n\nSubject        : {{$json.subject}}\n\nDepartment     : {{$json.category}}\n\nPriority       : {{$json.priority}}\n\nStatus         : {{$json.status}}\n\nReceived At    : {{$json.timestamp}}\n\nCustomer Message\n\n{{$json.message}}\n\n\n\n\nPlease review the request and respond to the customer as soon as possible.\n\nRegards,  \nHelpdesk Support Automation",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        432,
+        288
+      ],
+      "id": "ecf65d2b-55f5-4874-90ac-019d26f3d4b7",
+      "name": "Technical Team",
+      "webhookId": "d4d10e23-2abf-48b1-87c7-e00ed1df3983",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uw95nZfQhJxg1fLO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "12kdsSZ1dtneT9K3o4BcWI2VnrrO4JYFitQWcmNrGQe0",
+          "mode": "list",
+          "cachedResultName": "Support Ticket Database",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12kdsSZ1dtneT9K3o4BcWI2VnrrO4JYFitQWcmNrGQe0/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Subject": "={{$json[\"subject\"]}}",
+            "Body": "={{$json[\"body\"]}}",
+            "Timestamp": "={{$json[\"timestamp\"]}}",
+            "Priority": "={{$json[\"priority\"]}}",
+            "Category": "={{$json[\"category\"]}}",
+            "Status": "={{$json[\"status\"]}}",
+            "Client Email": "={{$json[\"clientEmail\"]}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Subject",
+              "displayName": "Subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Body",
+              "displayName": "Body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client Email",
+              "displayName": "Client Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        16,
+        -208
+      ],
+      "id": "64aa1d20-ba9d-4995-9ff0-9dc5e02fecf5",
+      "name": "Incident Log",
+      "credentials": {
+        "googleApi": {
+          "id": "Wiepuq26xy8dOGcU",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ $json.id }}",
+        "simple": false,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -432,
+        -176
+      ],
+      "id": "f6543b9d-7027-4f10-847d-15b4f6110739",
+      "name": "Mycompany support",
+      "webhookId": "7cd93ff8-7a5d-46db-a197-3054fda744ed",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uw95nZfQhJxg1fLO",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Incident Log",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Billing Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sales Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Technical Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages": {
+      "main": [
+        [
+          {
+            "node": "Mycompany support",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get many messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Billing Team": {
+      "main": [
+        []
+      ]
+    },
+    "Sales Team": {
+      "main": [
+        []
+      ]
+    },
+    "Technical Team": {
+      "main": [
+        []
+      ]
+    },
+    "Mycompany support": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f994573f-99ec-459e-934a-2eafc8acd6df",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d8a67673b5540a1e6ac5ebb1a1d5639d2a55147717f2180195eef72a451ed296"
+  },
+  "id": "2er-dyJfiYOVo2UhlcfQ9",
+  "tags": []
+}
